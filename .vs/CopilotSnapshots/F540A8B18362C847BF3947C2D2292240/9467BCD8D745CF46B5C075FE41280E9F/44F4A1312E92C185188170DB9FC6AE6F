@@ -1,0 +1,45 @@
+﻿using System.Drawing;
+using System.Numerics;
+
+namespace Kulki_i_Kreski
+{
+    internal sealed class Ball
+    {
+        public const float Radius = 14f;
+
+        public PointF StartPosition { get; }
+        public PointF Position { get; private set; }
+        public Vector2 Trajectory { get; set; }
+
+        public Ball(PointF startPosition, Vector2 trajectory)
+        {
+            StartPosition = startPosition;
+            Position = startPosition;
+            Trajectory = trajectory;
+        }
+
+        public void Move(float elapsedSeconds)
+        {
+            if (elapsedSeconds <= 0) return;
+
+            Position = new PointF(
+                Position.X + Trajectory.X * elapsedSeconds,
+                Position.Y + Trajectory.Y * elapsedSeconds);
+        }
+
+        internal void SetPosition(PointF position)
+        {
+            Position = position;
+        }
+
+        public void Draw(Graphics graphics)
+        {
+            graphics.FillEllipse(
+                Brushes.OrangeRed,
+                Position.X - Radius,
+                Position.Y - Radius,
+                Radius * 2,
+                Radius * 2);
+        }
+    }
+}

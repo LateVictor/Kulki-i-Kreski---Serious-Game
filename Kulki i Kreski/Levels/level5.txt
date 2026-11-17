@@ -1,0 +1,6 @@
+canvas=1720,700
+start=14,350
+trajectory=280,0
+delay=4
+target=1462,350
+obstacle=930,230,1060,470

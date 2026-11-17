@@ -1,0 +1,56 @@
+﻿using System.Drawing;
+using System.Numerics;
+
+namespace Kulki_i_Kreski
+{
+    internal sealed class Ball
+    {
+        public const float Radius = 14f;
+
+        public PointF StartPosition { get; }
+        public PointF Position { get; private set; }
+        public Vector2 Trajectory { get; set; }
+
+        private Ball(PointF startPosition, Vector2 trajectory)
+        {
+            StartPosition = startPosition;
+            Position = startPosition;
+            Trajectory = trajectory;
+        }
+
+        public static Ball CreateForLevel(int levelNumber, Size areaSize)
+        {
+            Vector2 trajectory = levelNumber switch
+            {
+                1 => new Vector2(220, 80),
+                2 => new Vector2(220, -80),
+                3 => new Vector2(170, 180),
+                4 => new Vector2(170, -180),
+                5 => new Vector2(280, 0),
+                _ => throw new ArgumentOutOfRangeException(nameof(levelNumber))
+            };
+
+            PointF startPosition = new(Radius, areaSize.Height / 2f);
+            return new Ball(startPosition, trajectory);
+        }
+
+        public void Move(float elapsedSeconds, Size areaSize)
+        {
+            if (elapsedSeconds <= 0) return;
+
+            Position = new PointF(
+                Position.X + Trajectory.X * elapsedSeconds,
+                Position.Y + Trajectory.Y * elapsedSeconds);
+        }
+
+        public void Draw(Graphics graphics)
+        {
+            graphics.FillEllipse(
+                Brushes.OrangeRed,
+                Position.X - Radius,
+                Position.Y - Radius,
+                Radius * 2,
+                Radius * 2);
+        }
+    }
+}

@@ -1,0 +1,87 @@
+﻿using System.Collections.Generic;
+using System.Drawing;
+using System.Numerics;
+
+namespace Kulki_i_Kreski
+{
+    internal sealed class PhysicsEngine
+    {
+        private const float LineRadius = 1.5f;
+        private const float PositionTolerance = 0.1f;
+
+        public void UpdateBall(
+            Ball ball,
+            float elapsedSeconds,
+            IEnumerable<LineSegment> playerLines,
+            IEnumerable<LineSegment> obstacles)
+        {
+            PointF previousPosition = ball.Position;
+            ball.Move(elapsedSeconds);
+
+            ResolveCollisions(ball, previousPosition, playerLines);
+            ResolveCollisions(ball, ball.Position, obstacles);
+        }
+
+        private static void ResolveCollisions(Ball ball, PointF previousPosition, IEnumerable<LineSegment> segments)
+        {
+            foreach (LineSegment segment in segments)
+            {
+                ResolveCollision(ball, previousPosition, segment);
+                previousPosition = ball.Position;
+            }
+        }
+
+        private static void ResolveCollision(Ball ball, PointF previousPosition, LineSegment segment)
+        {
+            Vector2 start = new(segment.Start.X, segment.Start.Y);
+            Vector2 end = new(segment.End.X, segment.End.Y);
+            Vector2 line = end - start;
+            float lineLengthSquared = line.LengthSquared();
+            Vector2 position = new(ball.Position.X, ball.Position.Y);
+            float projection = lineLengthSquared == 0
+                ? 0
+                : Math.Clamp(Vector2.Dot(position - start, line) / lineLengthSquared, 0, 1);
+            Vector2 closestPoint = start + line * projection;
+            Vector2 offset = position - closestPoint;
+            float collisionRadius = Ball.Radius + LineRadius;
+            float distanceSquared = offset.LengthSquared();
+
+            if (distanceSquared >= collisionRadius * collisionRadius)
+                return;
+
+            Vector2 normal;
+            Vector2 previous = new(previousPosition.X, previousPosition.Y);
+            Vector2 previousOffset = previous - closestPoint;
+            if (previousOffset.LengthSquared() > 0.0001f)
+            {
+                normal = Vector2.Normalize(previousOffset);
+            }
+            else if (distanceSquared > 0.0001f)
+            {
+                normal = Vector2.Normalize(offset);
+            }
+            else
+            {
+                if (lineLengthSquared > 0.0001f)
+                {
+                    Vector2 tangent = Vector2.Normalize(line);
+                    normal = new Vector2(-tangent.Y, tangent.X);
+                    if (Vector2.Dot(ball.Trajectory, normal) > 0)
+                        normal = -normal;
+                }
+                else
+                {
+                    normal = ball.Trajectory.LengthSquared() > 0
+                        ? -Vector2.Normalize(ball.Trajectory)
+                        : Vector2.UnitY;
+                }
+            }
+
+            if (Vector2.Dot(ball.Trajectory, normal) < 0)
+                ball.Trajectory = Vector2.Reflect(ball.Trajectory, normal);
+
+            Vector2 correctedPosition = closestPoint + normal * (collisionRadius + PositionTolerance);
+            ball.SetPosition(new PointF(correctedPosition.X, correctedPosition.Y));
+        }
+    }
+}

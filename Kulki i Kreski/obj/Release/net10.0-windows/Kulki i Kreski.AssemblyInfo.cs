@@ -14,7 +14,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("Kulki i Kreski")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Release")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+708a993fac20490fe27ec3af867368c2a11bde7b")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+4f309d7a26a453ef798dd36c3205348d4922d3fc")]
 [assembly: System.Reflection.AssemblyProductAttribute("Kulki i Kreski")]
 [assembly: System.Reflection.AssemblyTitleAttribute("Kulki i Kreski")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

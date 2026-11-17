@@ -1,3 +1,5 @@
+using System.Diagnostics;
+
 namespace Kulki_i_Kreski
 {
     public partial class Form1 : Form
@@ -5,10 +7,23 @@ namespace Kulki_i_Kreski
         private int currentLevel = 1;
         private Panel? menuPanel;
         private Panel? gamePanel;
+        private Panel? gameContentArea;
+        private Label? gameStatusLabel;
+        private LineDrawer? lineDrawer;
+        private Point? previewMousePosition;
+        private Level? level;
+        private Ball? ball;
+        private readonly PhysicsEngine physicsEngine = new();
+        private readonly System.Windows.Forms.Timer gameTimer;
+        private readonly Stopwatch gameClock = new();
+        private bool levelStarted;
+        private int displayedCountdown = -1;
 
         public Form1()
         {
             InitializeComponent();
+            gameTimer = new System.Windows.Forms.Timer(components) { Interval = 16 };
+            gameTimer.Tick += GameTimer_Tick;
             SetupMainWindow();
             CreateMenuPanel();
             CreateGamePanel();
@@ -62,20 +77,21 @@ namespace Kulki_i_Kreski
             // Create level buttons
             for (int i = 1; i <= 5; i++)
             {
+                int levelNumber = i;
                 Button levelButton = new Button
                 {
-                    Text = $"Level {i}",
+                    Text = $"Level {levelNumber}",
                     Font = new Font("Arial", 20, FontStyle.Bold),
                     Size = new Size(200, 100),
                     Location = new Point(80 + ((i - 1) % 5) * 240, 80),
                     BackColor = Color.FromArgb(0, 153, 255),
                     ForeColor = Color.White,
                     Cursor = Cursors.Hand,
-                    Tag = i,
+                    Tag = levelNumber,
                     FlatStyle = FlatStyle.Flat
                 };
                 levelButton.FlatAppearance.BorderSize = 0;
-                levelButton.Click += (s, e) => LevelButton_Click(i);
+                levelButton.Click += (s, e) => LevelButton_Click(levelNumber);
                 levelGroupBox.Controls.Add(levelButton);
             }
 
@@ -120,19 +136,22 @@ namespace Kulki_i_Kreski
             gamePanel.Controls.Add(levelTitleLabel);
 
             // Game content area (for future game rendering)
-            Panel gameContentArea = new Panel
+            gameContentArea = new BufferedPanel
             {
                 BackColor = Color.FromArgb(60, 60, 60),
                 Location = new Point(100, 180),
                 Size = new Size(1720, 700),
                 BorderStyle = BorderStyle.FixedSingle
             };
+            gameContentArea.MouseClick += GameContentArea_MouseClick;
+            gameContentArea.MouseMove += GameContentArea_MouseMove;
+            gameContentArea.MouseLeave += GameContentArea_MouseLeave;
+            gameContentArea.Paint += GameContentArea_Paint;
             gamePanel.Controls.Add(gameContentArea);
 
-            // Instructions label
-            Label instructionsLabel = new Label
+            gameStatusLabel = new Label
             {
-                Text = "Press ESC to return to menu",
+                Text = "LPM: Narysuj liniê | PPM: Resetuj | ESC: Menu",
                 Font = new Font("Arial", 20),
                 ForeColor = Color.FromArgb(200, 200, 200),
                 AutoSize = false,
@@ -140,11 +159,137 @@ namespace Kulki_i_Kreski
                 TextAlign = ContentAlignment.MiddleCenter,
                 Location = new Point(0, 920)
             };
-            gamePanel.Controls.Add(instructionsLabel);
+            gamePanel.Controls.Add(gameStatusLabel);
+        }
+
+        private void GameContentArea_MouseClick(object? sender, MouseEventArgs e)
+        {
+            if (gameContentArea == null || lineDrawer == null) return;
+
+            if (e.Button == MouseButtons.Right)
+            {
+                lineDrawer.ResetCurrentLine();
+                previewMousePosition = null;
+            }
+            else if (e.Button == MouseButtons.Left)
+            {
+                lineDrawer.AddPoint(new PointF(e.X, e.Y));
+                previewMousePosition = lineDrawer.GetFirstPoint().HasValue ? e.Location : null;
+            }
+
+            gameContentArea.Invalidate();
+        }
+
+        private void GameContentArea_MouseMove(object? sender, MouseEventArgs e)
+        {
+            if (lineDrawer?.GetFirstPoint() == null || previewMousePosition == e.Location)
+                return;
+
+            Point? previousPosition = previewMousePosition;
+            previewMousePosition = e.Location;
+            InvalidatePreview(previousPosition, previewMousePosition);
+        }
+
+        private void GameContentArea_MouseLeave(object? sender, EventArgs e)
+        {
+            if (previewMousePosition == null)
+                return;
+
+            Point? previousPosition = previewMousePosition;
+            previewMousePosition = null;
+            InvalidatePreview(previousPosition, null);
+        }
+
+        private void InvalidatePreview(Point? previousPosition, Point? currentPosition)
+        {
+            if (gameContentArea == null || lineDrawer?.GetFirstPoint() is not PointF startPoint)
+                return;
+
+            Rectangle bounds = Rectangle.Empty;
+            if (previousPosition.HasValue)
+                bounds = GetPreviewBounds(startPoint, previousPosition.Value);
+            if (currentPosition.HasValue)
+                bounds = Rectangle.Union(bounds, GetPreviewBounds(startPoint, currentPosition.Value));
+
+            if (!bounds.IsEmpty)
+                gameContentArea.Invalidate(bounds);
+        }
+
+        private static Rectangle GetPreviewBounds(PointF startPoint, Point endPoint)
+        {
+            float left = Math.Min(startPoint.X, endPoint.X) - 6;
+            float top = Math.Min(startPoint.Y, endPoint.Y) - 6;
+            float right = Math.Max(startPoint.X, endPoint.X) + 6;
+            float bottom = Math.Max(startPoint.Y, endPoint.Y) + 6;
+            return Rectangle.Ceiling(RectangleF.FromLTRB(left, top, right, bottom));
+        }
+
+        private void GameContentArea_Paint(object? sender, PaintEventArgs e)
+        {
+            if (level != null)
+            {
+                using (Brush obstacleBrush = new SolidBrush(Color.DarkOrange))
+                {
+                    foreach (RectangleF obstacle in level.Obstacles)
+                        e.Graphics.FillRectangle(obstacleBrush, obstacle);
+                }
+
+                using (Brush targetBrush = new SolidBrush(Color.LimeGreen))
+                {
+                    e.Graphics.FillEllipse(
+                        targetBrush,
+                        level.TargetPosition.X - Level.TargetRadius,
+                        level.TargetPosition.Y - Level.TargetRadius,
+                        Level.TargetRadius * 2,
+                        Level.TargetRadius * 2);
+                }
+            }
+
+            lineDrawer?.Draw(e.Graphics, previewMousePosition.HasValue ? previewMousePosition.Value : null);
+            if (!levelStarted)
+                ball?.DrawLaunchArrow(e.Graphics);
+            ball?.Draw(e.Graphics);
+        }
+
+        private void GameTimer_Tick(object? sender, EventArgs e)
+        {
+            if (ball == null || level == null || lineDrawer == null || gameContentArea == null) return;
+
+            if (!levelStarted)
+            {
+                int countdown = (int)Math.Ceiling((level.InitialDelay - gameClock.Elapsed).TotalSeconds);
+                if (countdown > 0)
+                {
+                    if (countdown != displayedCountdown && gameStatusLabel != null)
+                    {
+                        gameStatusLabel.Text = $"Narysuj linie - start za {countdown} s | LPM: rysuj | PPM: reset";
+                        displayedCountdown = countdown;
+                    }
+                    return;
+                }
+
+                levelStarted = true;
+                displayedCountdown = -1;
+                gameClock.Restart();
+                if (gameStatusLabel != null)
+                    gameStatusLabel.Text = "Proba trwa | Mozna rysowac | ESC: Menu";
+                return;
+            }
+
+            float elapsedSeconds = Math.Min((float)gameClock.Elapsed.TotalSeconds, 0.05f);
+            gameClock.Restart();
+            physicsEngine.UpdateBall(ball, elapsedSeconds, lineDrawer.Lines, level.Obstacles);
+            gameContentArea.Invalidate();
         }
 
         private void ShowMenu()
         {
+            gameTimer.Stop();
+            gameClock.Reset();
+            level = null;
+            ball = null;
+            levelStarted = false;
+
             if (menuPanel != null)
                 menuPanel.Visible = true;
             if (gamePanel != null)
@@ -153,10 +298,16 @@ namespace Kulki_i_Kreski
 
         private void ShowGame(int levelNumber)
         {
-            if (gamePanel == null) return;
+            if (gamePanel == null || gameContentArea == null) return;
 
             currentLevel = levelNumber;
-            // Update game panel title
+            lineDrawer = new LineDrawer();
+            previewMousePosition = null;
+            level = Level.Load(levelNumber, gameContentArea.ClientSize);
+            ball = new Ball(level.StartPosition, level.InitialTrajectory);
+            levelStarted = false;
+            displayedCountdown = -1;
+
             foreach (Control control in gamePanel.Controls)
             {
                 if (control is Label label && label.Location.Y == 60)
@@ -170,6 +321,11 @@ namespace Kulki_i_Kreski
                 menuPanel.Visible = false;
             gamePanel.Visible = true;
             gamePanel.Focus(); // Ensure gamePanel has focus for key events
+            if (gameStatusLabel != null)
+                gameStatusLabel.Text = $"Narysuj linie - start za {(int)Math.Ceiling(level.InitialDelay.TotalSeconds)} s | LPM: rysuj | PPM: reset";
+            gameContentArea.Invalidate();
+            gameClock.Restart();
+            gameTimer.Start();
         }
 
         private void LevelButton_Click(int levelNumber)

@@ -1,8 +1,9 @@
 {
   "ExpandedNodes": [
     "",
+    "\\Backup",
     "\\Kulki i Kreski"
   ],
-  "SelectedNode": "\\Kulki i Kreski\\Form1.cs",
+  "SelectedNode": "\\Kulki i Kreski\\LineDrawer.cs",
   "PreviewInSolutionExplorer": false
 }
