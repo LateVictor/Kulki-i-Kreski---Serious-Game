@@ -1,4 +1,3 @@
-using System;
 using System.Collections.Generic;
 using System.Drawing;
 
@@ -6,24 +5,37 @@ namespace Kulki_i_Kreski
 {
     internal class LineDrawer
     {
-        private List<LineSegment> lines = new List<LineSegment>();
-        private PointF? firstPoint = null;
+        private readonly List<LineSegment> lines = new List<LineSegment>();
+        private PointF? firstPoint;
         private const int LineThickness = 3;
         private const int PreviewThickness = 2;
 
-        public IReadOnlyList<LineSegment> Lines => lines.AsReadOnly();
+        public IReadOnlyList<LineSegment> Lines
+        {
+            get
+            {
+                return lines.AsReadOnly();
+            }
+        }
+
+        public PointF? FirstPoint
+        {
+            get
+            {
+                return firstPoint;
+            }
+        }
 
         public void AddPoint(PointF point)
         {
-            if (firstPoint == null)
+            if (!firstPoint.HasValue)
             {
                 firstPoint = point;
+                return;
             }
-            else
-            {
-                lines.Add(new LineSegment((PointF)firstPoint, point));
-                firstPoint = null;
-            }
+
+            lines.Add(new LineSegment(firstPoint.Value, point));
+            firstPoint = null;
         }
 
         public void ResetCurrentLine()
@@ -31,50 +43,50 @@ namespace Kulki_i_Kreski
             firstPoint = null;
         }
 
-        public void ClearAll()
+        public void Draw(Graphics graphics, PointF? previewPosition)
         {
-            lines.Clear();
-            firstPoint = null;
+            DrawLines(graphics);
+            DrawPreview(graphics, previewPosition);
+            DrawStartPoint(graphics);
         }
 
-        public PointF? GetFirstPoint() => firstPoint;
-
-        public void Draw(Graphics g, PointF? previewPosition)
-        {
-            DrawLines(g);
-            DrawPreview(g, previewPosition);
-            DrawStartPoint(g);
-        }
-
-        private void DrawLines(Graphics g)
+        private void DrawLines(Graphics graphics)
         {
             using (Pen pen = new Pen(Color.FromArgb(0, 200, 0), LineThickness))
             {
-                foreach (var line in lines)
+                foreach (LineSegment line in lines)
                 {
-                    g.DrawLine(pen, line.Start, line.End);
+                    line.Draw(graphics, pen);
                 }
             }
         }
 
-        private void DrawStartPoint(Graphics g)
+        private void DrawStartPoint(Graphics graphics)
         {
-            if (firstPoint == null) return;
+            if (!firstPoint.HasValue)
+            {
+                return;
+            }
 
             using (Brush brush = new SolidBrush(Color.Yellow))
             {
-                g.FillEllipse(brush, firstPoint.Value.X - 5, firstPoint.Value.Y - 5, 10, 10);
+                float x = firstPoint.Value.X - 5;
+                float y = firstPoint.Value.Y - 5;
+                graphics.FillEllipse(brush, x, y, 10, 10);
             }
         }
 
-        private void DrawPreview(Graphics g, PointF? previewPosition)
+        private void DrawPreview(Graphics graphics, PointF? previewPosition)
         {
-            if (firstPoint == null || previewPosition == null) return;
+            if (!firstPoint.HasValue || !previewPosition.HasValue)
+            {
+                return;
+            }
 
             using (Pen pen = new Pen(Color.FromArgb(160, 160, 160), PreviewThickness))
             {
                 pen.DashStyle = System.Drawing.Drawing2D.DashStyle.Dash;
-                g.DrawLine(pen, firstPoint.Value, previewPosition.Value);
+                graphics.DrawLine(pen, firstPoint.Value, previewPosition.Value);
             }
         }
     }

@@ -8,21 +8,23 @@ namespace Kulki_i_Kreski
         private Panel? menuPanel;
         private Panel? gamePanel;
         private Panel? gameContentArea;
+        private Label? levelTitleLabel;
         private Label? gameStatusLabel;
         private LineDrawer? lineDrawer;
         private Point? previewMousePosition;
         private Level? level;
         private Ball? ball;
-        private readonly PhysicsEngine physicsEngine = new();
+        private readonly PhysicsEngine physicsEngine = new PhysicsEngine();
         private readonly System.Windows.Forms.Timer gameTimer;
-        private readonly Stopwatch gameClock = new();
+        private readonly Stopwatch gameClock = new Stopwatch();
         private bool levelStarted;
         private int displayedCountdown = -1;
 
         public Form1()
         {
             InitializeComponent();
-            gameTimer = new System.Windows.Forms.Timer(components) { Interval = 16 };
+            gameTimer = new System.Windows.Forms.Timer(components);
+            gameTimer.Interval = 16;
             gameTimer.Tick += GameTimer_Tick;
             SetupMainWindow();
             CreateMenuPanel();
@@ -36,7 +38,7 @@ namespace Kulki_i_Kreski
             ClientSize = new Size(1920, 1080);
             StartPosition = FormStartPosition.CenterScreen;
             BackColor = Color.FromArgb(240, 240, 240);
-            KeyPreview = true; // Enable form to receive key events before controls
+            KeyPreview = true;
             KeyDown += Form1_KeyDown;
         }
 
@@ -50,7 +52,6 @@ namespace Kulki_i_Kreski
             };
             Controls.Add(menuPanel);
 
-            // Title
             Label titleLabel = new Label
             {
                 Text = "Kulki i Kreski",
@@ -63,7 +64,6 @@ namespace Kulki_i_Kreski
             };
             menuPanel.Controls.Add(titleLabel);
 
-            // Level Selection Group
             GroupBox levelGroupBox = new GroupBox
             {
                 Text = "Select Level",
@@ -87,15 +87,13 @@ namespace Kulki_i_Kreski
                     BackColor = Color.FromArgb(0, 153, 255),
                     ForeColor = Color.White,
                     Cursor = Cursors.Hand,
-                    Tag = levelNumber,
                     FlatStyle = FlatStyle.Flat
                 };
                 levelButton.FlatAppearance.BorderSize = 0;
-                levelButton.Click += (s, e) => LevelButton_Click(levelNumber);
+                levelButton.Click += (sender, eventArgs) => ShowGame(levelNumber);
                 levelGroupBox.Controls.Add(levelButton);
             }
 
-            // Exit Button
             Button exitButton = new Button
             {
                 Text = "Exit Game",
@@ -122,8 +120,7 @@ namespace Kulki_i_Kreski
             };
             Controls.Add(gamePanel);
 
-            // Level title
-            Label levelTitleLabel = new Label
+            levelTitleLabel = new Label
             {
                 Text = $"Level {currentLevel}",
                 Font = new Font("Arial", 48, FontStyle.Bold),
@@ -135,7 +132,6 @@ namespace Kulki_i_Kreski
             };
             gamePanel.Controls.Add(levelTitleLabel);
 
-            // Game content area (for future game rendering)
             gameContentArea = new BufferedPanel
             {
                 BackColor = Color.FromArgb(60, 60, 60),
@@ -164,7 +160,10 @@ namespace Kulki_i_Kreski
 
         private void GameContentArea_MouseClick(object? sender, MouseEventArgs e)
         {
-            if (gameContentArea == null || lineDrawer == null) return;
+            if (gameContentArea == null || lineDrawer == null)
+            {
+                return;
+            }
 
             if (e.Button == MouseButtons.Right)
             {
@@ -174,7 +173,15 @@ namespace Kulki_i_Kreski
             else if (e.Button == MouseButtons.Left)
             {
                 lineDrawer.AddPoint(new PointF(e.X, e.Y));
-                previewMousePosition = lineDrawer.GetFirstPoint().HasValue ? e.Location : null;
+
+                if (lineDrawer.FirstPoint.HasValue)
+                {
+                    previewMousePosition = e.Location;
+                }
+                else
+                {
+                    previewMousePosition = null;
+                }
             }
 
             gameContentArea.Invalidate();
@@ -182,8 +189,15 @@ namespace Kulki_i_Kreski
 
         private void GameContentArea_MouseMove(object? sender, MouseEventArgs e)
         {
-            if (lineDrawer?.GetFirstPoint() == null || previewMousePosition == e.Location)
+            if (lineDrawer == null || !lineDrawer.FirstPoint.HasValue)
+            {
                 return;
+            }
+
+            if (previewMousePosition == e.Location)
+            {
+                return;
+            }
 
             Point? previousPosition = previewMousePosition;
             previewMousePosition = e.Location;
@@ -193,7 +207,9 @@ namespace Kulki_i_Kreski
         private void GameContentArea_MouseLeave(object? sender, EventArgs e)
         {
             if (previewMousePosition == null)
+            {
                 return;
+            }
 
             Point? previousPosition = previewMousePosition;
             previewMousePosition = null;
@@ -202,17 +218,32 @@ namespace Kulki_i_Kreski
 
         private void InvalidatePreview(Point? previousPosition, Point? currentPosition)
         {
-            if (gameContentArea == null || lineDrawer?.GetFirstPoint() is not PointF startPoint)
+            if (gameContentArea == null || lineDrawer == null)
+            {
                 return;
+            }
+
+            PointF? startPoint = lineDrawer.FirstPoint;
+            if (!startPoint.HasValue)
+            {
+                return;
+            }
 
             Rectangle bounds = Rectangle.Empty;
             if (previousPosition.HasValue)
-                bounds = GetPreviewBounds(startPoint, previousPosition.Value);
+            {
+                bounds = GetPreviewBounds(startPoint.Value, previousPosition.Value);
+            }
+
             if (currentPosition.HasValue)
-                bounds = Rectangle.Union(bounds, GetPreviewBounds(startPoint, currentPosition.Value));
+            {
+                bounds = Rectangle.Union(bounds, GetPreviewBounds(startPoint.Value, currentPosition.Value));
+            }
 
             if (!bounds.IsEmpty)
+            {
                 gameContentArea.Invalidate(bounds);
+            }
         }
 
         private static Rectangle GetPreviewBounds(PointF startPoint, Point endPoint)
@@ -231,48 +262,86 @@ namespace Kulki_i_Kreski
                 using (Brush obstacleBrush = new SolidBrush(Color.DarkOrange))
                 {
                     foreach (RectangleF obstacle in level.Obstacles)
+                    {
                         e.Graphics.FillRectangle(obstacleBrush, obstacle);
+                    }
                 }
 
-                using (Brush targetBrush = new SolidBrush(Color.LimeGreen))
+                level.Target.Draw(e.Graphics);
+            }
+
+            if (lineDrawer != null)
+            {
+                lineDrawer.Draw(e.Graphics, previewMousePosition);
+            }
+
+            if (!levelStarted)
+            {
+                if (ball != null)
                 {
-                    e.Graphics.FillEllipse(
-                        targetBrush,
-                        level.TargetPosition.X - Level.TargetRadius,
-                        level.TargetPosition.Y - Level.TargetRadius,
-                        Level.TargetRadius * 2,
-                        Level.TargetRadius * 2);
+                    ball.DrawLaunchArrow(e.Graphics);
                 }
             }
 
-            lineDrawer?.Draw(e.Graphics, previewMousePosition.HasValue ? previewMousePosition.Value : null);
-            if (!levelStarted)
-                ball?.DrawLaunchArrow(e.Graphics);
-            ball?.Draw(e.Graphics);
+            if (ball != null)
+            {
+                ball.Draw(e.Graphics);
+            }
         }
 
         private void GameTimer_Tick(object? sender, EventArgs e)
         {
-            if (ball == null || level == null || lineDrawer == null || gameContentArea == null) return;
+            if (ball == null || level == null || lineDrawer == null || gameContentArea == null)
+            {
+                return;
+            }
 
             if (!levelStarted)
             {
-                int countdown = (int)Math.Ceiling((level.InitialDelay - gameClock.Elapsed).TotalSeconds);
-                if (countdown > 0)
+                UpdateCountdown();
+                return;
+            }
+
+            UpdateRunningGame();
+        }
+
+        private void UpdateCountdown()
+        {
+            if (level == null)
+            {
+                return;
+            }
+
+            int countdown = (int)Math.Ceiling((level.InitialDelay - gameClock.Elapsed).TotalSeconds);
+            if (countdown > 0)
+            {
+                if (countdown != displayedCountdown)
                 {
-                    if (countdown != displayedCountdown && gameStatusLabel != null)
+                    if (gameStatusLabel != null)
                     {
                         gameStatusLabel.Text = $"Narysuj linie - start za {countdown} s | LPM: rysuj | PPM: reset";
-                        displayedCountdown = countdown;
                     }
-                    return;
+
+                    displayedCountdown = countdown;
                 }
 
-                levelStarted = true;
-                displayedCountdown = -1;
-                gameClock.Restart();
-                if (gameStatusLabel != null)
-                    gameStatusLabel.Text = "Proba trwa | Mozna rysowac | ESC: Menu";
+                return;
+            }
+
+            levelStarted = true;
+            displayedCountdown = -1;
+            gameClock.Restart();
+
+            if (gameStatusLabel != null)
+            {
+                gameStatusLabel.Text = "Proba trwa | Mozna rysowac | ESC: Menu";
+            }
+        }
+
+        private void UpdateRunningGame()
+        {
+            if (ball == null || level == null || lineDrawer == null || gameContentArea == null)
+            {
                 return;
             }
 
@@ -291,14 +360,22 @@ namespace Kulki_i_Kreski
             levelStarted = false;
 
             if (menuPanel != null)
+            {
                 menuPanel.Visible = true;
+            }
+
             if (gamePanel != null)
+            {
                 gamePanel.Visible = false;
+            }
         }
 
         private void ShowGame(int levelNumber)
         {
-            if (gamePanel == null || gameContentArea == null) return;
+            if (gamePanel == null || gameContentArea == null || levelTitleLabel == null)
+            {
+                return;
+            }
 
             currentLevel = levelNumber;
             lineDrawer = new LineDrawer();
@@ -308,29 +385,23 @@ namespace Kulki_i_Kreski
             levelStarted = false;
             displayedCountdown = -1;
 
-            foreach (Control control in gamePanel.Controls)
-            {
-                if (control is Label label && label.Location.Y == 60)
-                {
-                    label.Text = $"Level {levelNumber}";
-                    break;
-                }
-            }
+            levelTitleLabel.Text = $"Level {levelNumber}";
 
             if (menuPanel != null)
+            {
                 menuPanel.Visible = false;
+            }
+
             gamePanel.Visible = true;
-            gamePanel.Focus(); // Ensure gamePanel has focus for key events
+            gamePanel.Focus();
             if (gameStatusLabel != null)
+            {
                 gameStatusLabel.Text = $"Narysuj linie - start za {(int)Math.Ceiling(level.InitialDelay.TotalSeconds)} s | LPM: rysuj | PPM: reset";
+            }
+
             gameContentArea.Invalidate();
             gameClock.Restart();
             gameTimer.Start();
-        }
-
-        private void LevelButton_Click(int levelNumber)
-        {
-            ShowGame(levelNumber);
         }
 
         private void ExitButton_Click(object? sender, EventArgs e)
@@ -343,14 +414,10 @@ namespace Kulki_i_Kreski
             if (e.KeyCode == Keys.Escape)
             {
                 ShowMenu();
-                e.Handled = true; // Prevent other controls from processing ESC
+                e.Handled = true;
             }
         }
 
-        protected override void OnLoad(EventArgs e)
-        {
-            base.OnLoad(e);
-        }
     }
 }
 

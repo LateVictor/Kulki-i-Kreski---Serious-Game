@@ -20,7 +20,10 @@ namespace Kulki_i_Kreski
 
         public void Move(float elapsedSeconds)
         {
-            if (elapsedSeconds <= 0) return;
+            if (elapsedSeconds <= 0)
+            {
+                return;
+            }
 
             Position = new PointF(
                 Position.X + Trajectory.X * elapsedSeconds,
@@ -44,11 +47,14 @@ namespace Kulki_i_Kreski
 
         public void DrawLaunchArrow(Graphics graphics)
         {
-            if (Trajectory.LengthSquared() == 0) return;
+            if (Trajectory.LengthSquared() == 0)
+            {
+                return;
+            }
 
             Vector2 direction = Vector2.Normalize(Trajectory);
-            Vector2 perpendicular = new(-direction.Y, direction.X);
-            Vector2 start = new(StartPosition.X, StartPosition.Y);
+            Vector2 perpendicular = new Vector2(-direction.Y, direction.X);
+            Vector2 start = new Vector2(StartPosition.X, StartPosition.Y);
             Vector2 end = start + direction * 60;
             Vector2 arrowBase = end - direction * 12;
             Vector2 arrowSide1 = arrowBase + perpendicular * 6;
